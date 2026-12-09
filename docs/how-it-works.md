@@ -26,11 +26,12 @@ Describe models are lists of parts:
 3. **Relief**: a `PlaneGeometry` with one vertex per pixel. Height = brightness × depth, colours copied into vertex colours (converted from sRGB). Triangles outside the mask are removed.
 4. **Pixel extrude**: one box per masked pixel, depth tied to brightness, all merged into a single geometry with `mergeGeometries` so it stays fast.
 
-## Cloud AI (fal.ai queue API)
-1. `POST https://queue.fal.run/<model-id>` with header `Authorization: Key <your key>` and a JSON body (`prompt` or `image_url`; pictures are sent as data URIs).
-2. Poll the returned `status_url` every 2.5 seconds until the status is `COMPLETED` (gives up after 10 minutes).
-3. Fetch `response_url`, find the GLB (`model_glb`, `model_mesh` or `model_urls.glb`), download it and parse it with `GLTFLoader`.
-4. Scale the model so its longest side is 2 units and add it to the scene.
+## AI generation
+
+- **Background removal** runs in the browser with transformers.js 3.8 and `briaai/RMBG-1.4` (q8, about 45 MB, cached after the first run). If it can't load, a quick edge flood-fill is used instead.
+- **Free shared GPUs**: the page calls Hugging Face Spaces through `@gradio/client` (`Client.connect(space)` then `predict`). Image to 3D uses `tencent/Hunyuan3D-2.1` `/shape_generation`; text to 3D first calls `black-forest-labs/FLUX.1-schnell` `/infer`. Colours are then projected from the front of the picture onto the mesh's vertices. ZeroGPU gives each visitor a daily quota, larger with a free token.
+- **Your own GPU**: the same client connects to the Cloudflare link from the notebook and calls Hunyuan3D 2's `/generation_all` (textured GLB) or `/shape_generation`.
+- **fal.ai (optional, paid)**: POST to `queue.fal.run/<model>`, poll the status URL, fetch the result and download the GLB.
 
 ## History and library
 After each change, `root.toJSON()` is pushed onto a 30-step stack, and undo/redo rebuild the scene with `ObjectLoader`. The library stores the same JSON plus a 240×180 JPEG thumbnail in `localStorage` (up to 24 entries). Very large meshes may not fit, so export those instead.
