@@ -16,25 +16,28 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, JSONResponse
 import uvicorn
 
-print('Loading Hunyuan3D 2 mini (shape)…', flush=True)
+import gc
 from hy3dgen.shapegen import Hunyuan3DDiTFlowMatchingPipeline, FaceReducer, FloaterRemover, DegenerateFaceRemover
 from hy3dgen.rembg import BackgroundRemover
+paint = None
+if WANT_TEX:
+    # Load the texture model first: it needs the most CPU memory while loading (a free Colab has 12 GB).
+    try:
+        print('Loading Hunyuan3D 2 paint (textures)…', flush=True)
+        from hy3dgen.texgen import Hunyuan3DPaintPipeline
+        paint = Hunyuan3DPaintPipeline.from_pretrained('tencent/Hunyuan3D-2')
+    except Exception:
+        traceback.print_exc(); print('Textures unavailable, serving shapes only.', flush=True)
+    gc.collect(); torch.cuda.empty_cache()
+print('Loading Hunyuan3D 2 mini (shape)…', flush=True)
 shape = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained('tencent/Hunyuan3D-2mini', subfolder='hunyuan3d-dit-v2-mini-turbo', use_safetensors=True)
 try:
     shape.enable_flashvdm()
 except Exception as e:
     print('flashvdm off:', e)
 rembg = BackgroundRemover()
-paint = None
-if WANT_TEX:
-    try:
-        print('Loading Hunyuan3D 2 paint (textures)…', flush=True)
-        from hy3dgen.texgen import Hunyuan3DPaintPipeline
-        paint = Hunyuan3DPaintPipeline.from_pretrained('tencent/Hunyuan3D-2')
-        try: paint.enable_model_cpu_offload()
-        except Exception: pass
-    except Exception:
-        traceback.print_exc(); print('Textures unavailable, serving shapes only.', flush=True)
+gc.collect()
+print('Models loaded. Opening the public link…', flush=True)
 lock = threading.Lock()
 
 app = FastAPI()
