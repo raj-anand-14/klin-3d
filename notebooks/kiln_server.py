@@ -2,7 +2,7 @@
 
 POST /generate (multipart: image, texture=0/1, octree=256..512, steps) -> model.glb
 GET  /health -> {"ok": true, "texture": bool}
-Run from a Colab/Kaggle notebook; it prints a public trycloudflare.com link.
+Started by notebooks/kiln3d_gpu_server.ipynb, which also opens the public tunnel.
 """
 import io, os, re, sys, time, threading, subprocess, traceback
 PORT = int(os.environ.get('KILN_PORT', '7861'))
@@ -37,7 +37,7 @@ except Exception as e:
     print('flashvdm off:', e)
 rembg = BackgroundRemover()
 gc.collect()
-print('Models loaded. Opening the public link…', flush=True)
+print('Models loaded. Server ready on port', PORT, flush=True)
 lock = threading.Lock()
 
 app = FastAPI()
@@ -71,19 +71,5 @@ def generate(image: UploadFile = File(...), texture: int = Form(1), octree: int 
                     headers={'X-Kiln-Textured': str(textured).lower(), 'X-Kiln-Faces': str(len(mesh.faces)), 'X-Kiln-Seconds': f'{time.time()-t0:.1f}',
                              'Access-Control-Expose-Headers': 'X-Kiln-Textured, X-Kiln-Faces, X-Kiln-Seconds'})
 
-def tunnel():
-    cf = '/content/cloudflared'
-    if not os.path.exists(cf):
-        subprocess.run(['wget', '-q', 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64', '-O', cf], check=True)
-        os.chmod(cf, 0o755)
-    p = subprocess.Popen([cf, 'tunnel', '--no-autoupdate', '--url', f'http://127.0.0.1:{PORT}'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    for line in p.stdout:
-        m = re.search(r'https://[a-z0-9-]+\.trycloudflare\.com', line)
-        if m:
-            print('\n' + '=' * 60 + f'\n✅ Paste this into Kiln 3D → AI Keys → Your own free GPU server:\n\n    {m.group(0)}\n\n' + '=' * 60, flush=True)
-            break
-    for _ in p.stdout: pass
-
 if __name__ == '__main__':
-    threading.Thread(target=tunnel, daemon=True).start()
     uvicorn.run(app, host='127.0.0.1', port=PORT, log_level='warning')
