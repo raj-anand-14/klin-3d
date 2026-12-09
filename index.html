@@ -697,7 +697,7 @@ async function falRun(id,body,key,onS){const H={'Authorization':'Key '+key,'Cont
   let s,ts=Date.now();do{await sleep(2500);s=await (await fetch(sub.status_url,{headers:H})).json();onS&&onS(s.status==='IN_QUEUE'?'queued':'running')}while(s.status!=='COMPLETED'&&Date.now()-ts<12e5);
   if(s.status!=='COMPLETED')throw new Error('Timed out after 20 minutes.');const rr=await fetch(sub.response_url,{headers:H}),res=await rr.json();if(!rr.ok)throw new Error(res.detail?JSON.stringify(res.detail).slice(0,200):'Generation failed.');return res}
 function findGlb(o){const u=[];(function w(v){if(!v||typeof v!=='object')return;if(typeof v.url==='string')u.push(v.url);Object.values(v).forEach(w)})(o);return u.find(x=>/\.glb(\?|$)/i.test(x))||(o.model_glb||o.model_mesh||{}).url||null}
-function loadGlb(buf,name){return new Promise((ok,bad)=>new GLTFLoader().parse(buf,'',g=>{const ob=g.scene;ob.name=name;normalize(ob);ok(prep(ob))},bad))}
+function loadGlb(buf,name){return new Promise((ok,bad)=>new GLTFLoader().parse(buf,'',g=>{const ob=g.scene;ob.name=name;ob.traverse(m=>{if(m.isMesh&&!m.geometry.attributes.normal)m.geometry.computeVertexNormals()});normalize(ob);ok(prep(ob))},bad))}
 function normalize(o){const b=new THREE.Box3().setFromObject(o),s=b.getSize(new THREE.Vector3()),m=Math.max(s.x,s.y,s.z)||1;o.scale.multiplyScalar(2/m)}
 let last=null;
 async function generate(kind,eng,promptText){
@@ -728,7 +728,7 @@ async function generate(kind,eng,promptText){
     else d=await hfRun('tencent/Hunyuan3D-2.1','/shape_generation',{image:handle_file(blob),steps:30,guidance_scale:5,seed:1234,octree_resolution:+o.oct,check_box_rembg:true,num_chunks:8000,randomize_seed:true},s=>say('Sending clean cutout to Hunyuan3D 2.1 on a free GPU: '+s));
     if(!own){const url=fileUrl(d[0]);if(!url)throw new Error('No model came back.');
       n++;ob=await loadGlb(await download(url,say),name)}
-    if(!texd&&(own||o.paint==='yes')){say('Painting colours from the picture');await sleep(20);paintFromPicture(ob,work)}
+    if(!texd&&(own||o.paint==='yes')){say('Painting colours from the picture');await sleep(20);paintFromPicture(ob,hasAlpha(work)?work:quickBg(work))}
     hideCloud();addObj(ob);const st=d.find(x=>x&&typeof x==='object'&&x.number_of_faces>0),f=st&&st.number_of_faces;say('Done · free'+(f?' · '+f.toLocaleString()+' faces':''));setTitle(name,own?'Generated free on your own GPU':'Generated free with Hunyuan3D 2.1'+(o.paint==='yes'?' · colours painted from the picture':''));
   }catch(e){stage(n,N,paid?(e.message||'Generation failed.'):freeErr(e));if(!paid&&/quota|exceeded|ZeroGPU/i.test(String(e&&e.message||e)))$('keys').showModal();setTitle(null,'Generation stopped. See the message in the panel.')}
   finally{endGen()}
