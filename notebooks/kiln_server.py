@@ -43,6 +43,11 @@ lock = threading.Lock()
 app = FastAPI()
 app.add_middleware(CORSMiddleware, allow_origins=['*'], allow_methods=['*'], allow_headers=['*'])
 
+@app.get('/stack')
+def stack():
+    import traceback as tb
+    return {str(k): tb.format_stack(f)[-6:] for k, f in sys._current_frames().items()}
+
 @app.get('/health')
 def health():
     return {'ok': True, 'texture': paint is not None, 'gpu': torch.cuda.get_device_name(0) if torch.cuda.is_available() else None}
@@ -55,9 +60,13 @@ def generate(image: UploadFile = File(...), texture: int = Form(1), octree: int 
     t0 = time.time()
     with lock:
         try:
+            print('[kiln] shape start', flush=True)
             mesh = shape(image=img, num_inference_steps=max(1, min(steps, 50)), octree_resolution=max(128, min(octree, 512)),
                          num_chunks=20000, generator=torch.manual_seed(seed), output_type='trimesh')[0]
-            mesh = FloaterRemover()(mesh); mesh = DegenerateFaceRemover()(mesh)
+            print('[kiln] shape done, faces', len(mesh.faces), round(time.time()-t0, 1), 's', flush=True)
+            if len(mesh.faces) > 400000:
+                mesh = FaceReducer()(mesh, max_facenum=400000)
+            print('[kiln] cleaned', round(time.time()-t0, 1), 's', flush=True)
             textured = False
             if texture and paint is not None:
                 mesh = FaceReducer()(mesh, max_facenum=40000)
@@ -67,6 +76,7 @@ def generate(image: UploadFile = File(...), texture: int = Form(1), octree: int 
         except Exception as e:
             traceback.print_exc(); raise HTTPException(500, f'{type(e).__name__}: {e}')
     buf = io.BytesIO(); mesh.export(buf, file_type='glb')
+    print('[kiln] sent', len(buf.getvalue()) // 1024, 'KB in', round(time.time()-t0, 1), 's', flush=True)
     return Response(buf.getvalue(), media_type='model/gltf-binary',
                     headers={'X-Kiln-Textured': str(textured).lower(), 'X-Kiln-Faces': str(len(mesh.faces)), 'X-Kiln-Seconds': f'{time.time()-t0:.1f}',
                              'Access-Control-Expose-Headers': 'X-Kiln-Textured, X-Kiln-Faces, X-Kiln-Seconds'})
