@@ -583,10 +583,9 @@ let GC=null;const gradio=async()=>GC||(GC=await import('https://cdn.jsdelivr.net
 const fileUrl=d=>d&&(d.url||d.value?.url||null);
 async function hfRun(space,ep,payload,onS){const {Client}=await gradio();const tok=$('htok').value.trim();let c;
   try{c=await Client.connect(space,tok?{token:tok}:{})}catch(e){throw new Error('The free AI server is waking up or busy. Try again in a minute.')}
-  const t0=Date.now(),job=c.submit(ep,payload);let data=null;
-  for await(const m of job){if(m.type==='status'){if(m.stage==='error')throw new Error(m.message||'The free AI server returned an error.');onS&&onS(m.position>0?'in queue, position '+(m.position+1):'running')}
-    else if(m.type==='data'){data=m.data;break}}
-  if(!data)throw new Error('The free AI server returned nothing.');return data}
+  onS&&onS('waiting for a free GPU');let r;
+  try{r=await c.predict(ep,payload)}catch(e){throw new Error(e&&(e.message||e.title||(typeof e==='string'?e:JSON.stringify(e)).slice(0,240))||'The free AI server returned an error.')}
+  const data=r&&r.data;if(!data)throw new Error('The free AI server returned nothing.');return data}
 function freeErr(e){const t=String(e&&e.message||e);if(/quota|exceeded|GPU duration|ZeroGPU/i.test(t))return 'Free GPU time is used up for now. It refills over the day. Lower the detail, try later, or add a free Hugging Face token under AI Keys.';return t}
 async function canvasFromUrl(u){const r=await fetch(u);if(!r.ok)throw new Error('Could not download the result.');return canvasFrom(await createImageBitmap(await r.blob()))}
 const hasAlpha=c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=3;i<d.length;i+=4*97)if(d[i]<20)return true;return false};
