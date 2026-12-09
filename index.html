@@ -298,9 +298,11 @@ dialog h2{margin:0 0 6px;font-size:17px}
 
 <dialog id="keys">
   <h2>AI keys</h2>
-  <p class="note">Everything works without keys: the free models run on shared Hugging Face GPUs. Keys are stored only in this browser if you tick Remember, and never leave it except to go to that service.</p>
+  <p class="note">Everything here is free except fal.ai. Shared Hugging Face GPUs give about 2 minutes a day without an account and 5 minutes with a free token. Your own Colab or Kaggle GPU has no daily cap. Keys are stored only in this browser if you tick Remember, and never leave it except to go to that service.</p>
   <label for="htok">Hugging Face token (free account, more daily GPU time)</label><input id="htok" type="password" autocomplete="off" placeholder="hf_…">
   <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="hkeep"> Remember</label>
+  <label for="gpuUrl">Your own free GPU server (link printed by the Kiln 3D notebook on Colab or Kaggle)</label><input id="gpuUrl" type="text" autocomplete="off" placeholder="https://….trycloudflare.com">
+  <p class="note"><a href="https://github.com/raj-anand-14/klin-3d/blob/main/notebooks/kiln3d_gpu_server.ipynb" style="color:var(--acc)">Get the notebook</a> · <a href="https://huggingface.co/settings/tokens" style="color:var(--acc)">Get a free Hugging Face token</a></p>
   <label for="ckey">fal.ai key (optional, paid models up to 5M faces)</label><input id="ckey" type="password" autocomplete="off" placeholder="key id:secret">
   <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="ckeep"> Remember</label>
   <div class="row" style="margin-top:14px"><button class="pri" id="keysOk">Done</button></div>
@@ -589,11 +591,17 @@ async function hfRun(space,ep,payload,onS){const {Client}=await gradio();const t
 function freeErr(e){const t=String(e&&e.message||e);if(/quota|exceeded|GPU duration|ZeroGPU/i.test(t))return 'Free GPU time is used up for now. It refills over the day. Lower the detail, try later, or add a free Hugging Face token under AI Keys.';return t}
 async function canvasFromUrl(u){const r=await fetch(u);if(!r.ok)throw new Error('Could not download the result.');return canvasFrom(await createImageBitmap(await r.blob()))}
 const hasAlpha=c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=3;i<d.length;i+=4*97)if(d[i]<20)return true;return false};
+let SEG=null;
+async function localCut(base,onS){onS&&onS(SEG?'running in your browser':'loading the cut-out model in your browser (about 45 MB, first time only)');
+  if(!SEG){const TJ=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');SEG=await TJ.pipeline('background-removal','briaai/RMBG-1.4',{dtype:'q8'})}
+  onS&&onS('running in your browser');const u=URL.createObjectURL(await new Promise(r=>canvasFrom(base,1024).toBlob(r,'image/png')));
+  try{let im=await SEG(u);im=Array.isArray(im)?im[0]:im;const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const id=new ImageData(new Uint8ClampedArray(im.rgba?im.rgba().data:im.data),im.width,im.height);c.getContext('2d').putImageData(id,0,0);return c}
+  finally{URL.revokeObjectURL(u)}}
 async function freeCut(base,onS){const {handle_file}=await gradio();const blob=await new Promise(r=>canvasFrom(base).toBlob(r,'image/png'));
   const d=await hfRun('not-lain/background-removal','/png',{f:handle_file(blob)},onS);const u=fileUrl(d[0]);if(!u)throw new Error('No cut-out came back.');return canvasFromUrl(u)}
-$('pbg').onclick=async()=>{if(!src)return;$('pbg').disabled=true;stage(1,2,'Removing background with free AI…');
-  try{try{cut=await freeCut(src,s=>stage(1,2,'Removing background: '+s));refreshPic('BG removed · Click Generate 3D model when ready');stage(2,2,'Background removed with free AI.');return}catch(e){}
-    cut=quickBg(src);refreshPic('BG removed (quick, local)');stage(2,2,'Free AI cut-out was busy, used the quick local cut-out.')}finally{$('pbg').disabled=false}};
+async function bestCut(base,onS){try{return await localCut(base,onS)}catch(e){console.warn('local cut-out failed',e)}try{return await freeCut(base,onS)}catch(e){}return quickBg(base)}
+$('pbg').onclick=async()=>{if(!src)return;$('pbg').disabled=true;stage(1,2,'Removing background…');
+  try{cut=await bestCut(src,s=>stage(1,2,'Removing background: '+s));refreshPic('BG removed · Click Generate 3D model when ready');stage(2,2,'Background removed, free, in your browser.')}finally{$('pbg').disabled=false}};
 async function download(url,say){const rsp=await fetch(url);if(!rsp.ok)throw new Error('Could not download the model.');const total=+rsp.headers.get('content-length')||0,rd=rsp.body.getReader(),parts=[];let got=0;
   for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;say('Downloading model… '+(got/1048576).toFixed(1)+(total?' of '+(total/1048576).toFixed(1):'')+' MB')}
   return new Blob(parts).arrayBuffer()}
@@ -621,7 +629,10 @@ const tripoPrice=o=>TQ[o.tex]+(o.geo==='detailed'?.15:0);
 const tripoBody=o=>({geometry_quality:o.geo,face_limit:Math.min(+o.faces,o.geo==='detailed'?5e6:2e6),texture:o.tex!=='none',pbr:o.tex!=='none',...(o.tex!=='none'?{texture_quality:o.tex}:{})});
 const freeOpts=[{k:'oct',l:'Detail',t:'select',c:[['256','Standard (about 400k faces, fastest)'],['384','High (more detail, slower)'],['512','Ultra (may hit the free time limit)']],def:'256'},
   {k:'paint',l:'Colour',t:'select',c:[['yes','Paint with the picture’s colours'],['no','Plain clay (shape only)']],def:'yes'}];
+const ownOpts=[{k:'tex',l:'Output',t:'select',c:[['tex','Textured (needs texture install in the notebook)'],['shape','Shape only, painted from the picture']],def:'tex'},{k:'oct',l:'Detail',t:'select',c:[['256','Standard'],['384','High'],['512','Ultra']],def:'256'}];
 const CM=[
+ {id:'own:img',prov:'own',n:'Your own free GPU (Colab/Kaggle)',k:'image',d:'Unlimited and textured. Run the Kiln 3D notebook on a free Colab or Kaggle GPU and paste its link under AI Keys.',o:ownOpts,price:()=>0},
+ {id:'own:txt',prov:'own',n:'Your own free GPU (Colab/Kaggle)',k:'text',d:'FLUX draws your idea, then your own GPU builds it with textures. Needs the notebook link under AI Keys.',o:ownOpts,price:()=>0},
  {id:'hf:hunyuan21',prov:'hf',n:'Hunyuan3D 2.1',k:'image',d:'Recognises the object and builds every side. About 30 s.',o:freeOpts,price:()=>0},
  {id:'hf:flux-hunyuan21',prov:'hf',n:'FLUX + Hunyuan3D 2.1',k:'text',d:'Draws your idea, then builds it in 3D. About 1 min.',o:freeOpts,price:()=>0},
  {id:'tripo3d/h3.5/image-to-3d',n:'Tripo H3.5',k:'image',d:'Up to 5 million faces, 8K PBR textures',o:tripoOpts,price:tripoPrice,body:tripoBody},
@@ -642,10 +653,11 @@ const ENG=document.createElement('div');ENG.className='card eng';
 function engCur(){return panel==='image'?engI:engT}
 function renderEng(){const k=panel==='image'?'image':'text',cur=engCur(),o=OV[cur.id];
   const opt=m=>`<option value="${m.id}"${m===cur?' selected':''}>${esc(m.n)} · ${money(price(m))}</option>`;
-  ENG.innerHTML=`<h3>AI engine</h3><select id="engSel" aria-label="AI engine"><optgroup label="Free (Hugging Face GPUs)">${CM.filter(m=>m.prov==='hf'&&m.k===k).map(opt).join('')}</optgroup><optgroup label="Paid via fal.ai (needs key)">${CM.filter(m=>!m.prov&&m.k===k).map(opt).join('')}</optgroup></select>
-  <p class="note">${esc(cur.d)}${cur.prov==='hf'?' <b class="free">No cost.</b>':''}</p>`+(cur.o||[]).map(d=>d.t==='select'
+  ENG.innerHTML=`<h3>AI engine</h3><select id="engSel" aria-label="AI engine"><optgroup label="Free (shared Hugging Face GPUs)">${CM.filter(m=>m.prov==='hf'&&m.k===k).map(opt).join('')}</optgroup><optgroup label="Free and unlimited (your own Colab/Kaggle GPU)">${CM.filter(m=>m.prov==='own'&&m.k===k).map(opt).join('')}</optgroup><optgroup label="Paid via fal.ai (needs key)">${CM.filter(m=>!m.prov&&m.k===k).map(opt).join('')}</optgroup></select>
+  <p class="note">${esc(cur.d)}${cur.prov?' <b class="free">No cost.</b>':''}${cur.prov==='hf'&&!$('htok').value.trim()?'<br>Without an account you get about 2 GPU minutes a day. <a href="#" id="tokHint" style="color:var(--acc)">Add a free Hugging Face token</a> for 5 minutes a day, or use your own free GPU for unlimited runs.':''}${cur.prov==='own'&&!$('gpuUrl').value.trim()?'<br><a href="#" id="tokHint" style="color:var(--acc)">Paste your notebook link</a> first.':''}</p>`+(cur.o||[]).map(d=>d.t==='select'
     ?`<label for="o_${d.k}">${d.l}</label><select id="o_${d.k}" data-k="${d.k}">${d.c.map(([v,t])=>`<option value="${v}"${o[d.k]===v?' selected':''}>${t}</option>`).join('')}</select>`
     :`<label for="o_${d.k}">${d.l}: <b id="v_${d.k}">${fmtN(+o[d.k])}</b></label><input id="o_${d.k}" data-k="${d.k}" type="range" min="${d.min}" max="${d.max}" step="${d.step}" value="${o[d.k]}">`).join('');updGo()}
+ENG.addEventListener('click',e=>{if(e.target.id==='tokHint'){e.preventDefault();$('keys').showModal()}});
 ENG.addEventListener('change',e=>{if(e.target.id==='engSel'){const m=CM.find(x=>x.id===e.target.value);if(panel==='image')engI=m;else engT=m;if(!m.prov&&!$('ckey').value.trim())$('keys').showModal();renderEng();return}
   const k=e.target.dataset.k;if(k){OV[engCur().id][k]=e.target.value;try{localStorage.setItem('kiln.copts',JSON.stringify(OV))}catch(er){}renderEng()}});
 ENG.addEventListener('input',e=>{const k=e.target.dataset.k;if(k&&e.target.type==='range'){OV[engCur().id][k]=e.target.value;$('v_'+k).textContent=fmtN(+e.target.value);updGo()}});
@@ -672,9 +684,9 @@ function showCloud(){hideCloud();const N=9000,pos=new Float32Array(N*3);let pic=
 function hideCloud(){if(genCloud){fx.remove(genCloud);genCloud.geometry.dispose();genCloud=null}}
 
 // ---------- run generation ----------
-function saveKeys(){try{$('ckeep').checked&&$('ckey').value.trim()?localStorage.setItem('kiln.falkey',$('ckey').value.trim()):localStorage.removeItem('kiln.falkey');$('hkeep').checked&&$('htok').value.trim()?localStorage.setItem('kiln.hftok',$('htok').value.trim()):localStorage.removeItem('kiln.hftok')}catch(e){}
-  $('keyDot').classList.toggle('ok',!!($('htok').value.trim()||$('ckey').value.trim()))}
-try{const k=localStorage.getItem('kiln.falkey');if(k){$('ckey').value=k;$('ckeep').checked=true}const h=localStorage.getItem('kiln.hftok');if(h){$('htok').value=h;$('hkeep').checked=true}}catch(e){}saveKeys();
+function saveKeys(){try{$('ckeep').checked&&$('ckey').value.trim()?localStorage.setItem('kiln.falkey',$('ckey').value.trim()):localStorage.removeItem('kiln.falkey');$('hkeep').checked&&$('htok').value.trim()?localStorage.setItem('kiln.hftok',$('htok').value.trim()):localStorage.removeItem('kiln.hftok');$('gpuUrl').value.trim()?localStorage.setItem('kiln.gpu',$('gpuUrl').value.trim()):localStorage.removeItem('kiln.gpu')}catch(e){}
+  $('keyDot').classList.toggle('ok',!!($('htok').value.trim()||$('ckey').value.trim()||$('gpuUrl').value.trim()))}
+try{const k=localStorage.getItem('kiln.falkey');if(k){$('ckey').value=k;$('ckeep').checked=true}const h=localStorage.getItem('kiln.hftok');if(h){$('htok').value=h;$('hkeep').checked=true}const g=localStorage.getItem('kiln.gpu');if(g)$('gpuUrl').value=g}catch(e){}saveKeys();
 $('keysBtn').onclick=()=>$('keys').showModal();$('keysOk').onclick=()=>{saveKeys();$('keys').close();renderEng()};
 async function falRun(id,body,key,onS){const H={'Authorization':'Key '+key,'Content-Type':'application/json'};let r;
   try{r=await fetch('https://queue.fal.run/'+id,{method:'POST',headers:H,body:JSON.stringify(body)})}catch(e){throw new Error('Could not reach fal.ai from this page.')}
@@ -689,6 +701,7 @@ async function generate(kind,eng,promptText){
   const o=OV[eng.id]||{},paid=!eng.prov;last={kind,eng,promptText};
   if(paid&&!$('ckey').value.trim()){$('keys').showModal();stage(0,1,'Paid engines need a fal.ai key. Free engines need nothing.');return}
   if(kind==='image'&&!src){stage(0,1,'Upload a picture first.');return}
+  if(eng.prov==='own'&&!/^https:\/\//.test($('gpuUrl').value.trim())){$('keys').showModal();stage(0,1,'Paste the https link your notebook printed under AI Keys.');return}
   const name=kind==='text'?promptText.slice(0,48):($('ttl').textContent||'AI model');setTitle(name,'Generating with '+eng.n);
   startGen();const N=paid?3:(kind==='text'?4:4);let n=0;const say=t=>stage(n,N,t);
   try{
@@ -699,15 +712,17 @@ async function generate(kind,eng,promptText){
     if(kind==='text'){n=1;const d=await hfRun('black-forest-labs/FLUX.1-schnell','/infer',{prompt:promptText+', a single object, whole object in view, centered, plain white background, soft studio lighting, product photo',seed:0,randomize_seed:true,width:1024,height:1024,num_inference_steps:4},s=>say('Drawing your idea with FLUX: '+s));
       src=await canvasFromUrl(fileUrl(d[0]));cut=null;rot=0;flip=false;setCrop(0,100,0,100);refreshPic();}
     n=kind==='text'?2:1;
-    if(!cut){try{cut=await freeCut(src,s=>say('Cutting out the subject: '+s))}catch(e){cut=quickBg(src)}refreshPic();showCloud()}
+    if(!cut){cut=await bestCut(src,s=>say('Cutting out the subject: '+s));refreshPic();showCloud()}
     if(kind==='text')$('pfit').click();
     n++;const blob=await new Promise(r=>work.toBlob(r,'image/png'));
-    const d=await hfRun('tencent/Hunyuan3D-2.1','/shape_generation',{image:handle_file(blob),steps:30,guidance_scale:5,seed:1234,octree_resolution:+o.oct,check_box_rembg:true,num_chunks:8000,randomize_seed:true},s=>say('Sending clean cutout to Hunyuan3D 2.1 on a free GPU: '+s));
-    const url=fileUrl(d[0]);if(!url)throw new Error('No model came back.');
+    const own=eng.prov==='own',texd=own&&o.tex==='tex';let d;
+    if(own)d=await hfRun($('gpuUrl').value.trim(),texd?'/generation_all':'/shape_generation',{caption:null,image:handle_file(blob),steps:10,guidance_scale:5,seed:1234,octree_resolution:+o.oct,check_box_rembg:true,num_chunks:20000,randomize_seed:true},s=>say('Sending clean cutout to your GPU: '+s));
+    else d=await hfRun('tencent/Hunyuan3D-2.1','/shape_generation',{image:handle_file(blob),steps:30,guidance_scale:5,seed:1234,octree_resolution:+o.oct,check_box_rembg:true,num_chunks:8000,randomize_seed:true},s=>say('Sending clean cutout to Hunyuan3D 2.1 on a free GPU: '+s));
+    const url=fileUrl(texd?d[1]:d[0])||fileUrl(d[0]);if(!url)throw new Error('No model came back.');
     n++;const ob=await loadGlb(await download(url,say),name);
-    if(o.paint==='yes'){say('Painting colours from the picture');await sleep(20);paintFromPicture(ob,work)}
-    hideCloud();addObj(ob);const f=d[2]&&d[2].number_of_faces;say('Done · free'+(f?' · '+f.toLocaleString()+' faces':''));setTitle(name,'Generated free with Hunyuan3D 2.1'+(o.paint==='yes'?' · colours painted from the picture':''));
-  }catch(e){stage(n,N,paid?(e.message||'Generation failed.'):freeErr(e));setTitle(null,'Generation stopped. See the message in the panel.')}
+    if(!texd&&(own||o.paint==='yes')){say('Painting colours from the picture');await sleep(20);paintFromPicture(ob,work)}
+    hideCloud();addObj(ob);const st=d.find(x=>x&&typeof x==='object'&&x.number_of_faces),f=st&&st.number_of_faces;say('Done · free'+(f?' · '+f.toLocaleString()+' faces':''));setTitle(name,own?'Generated free on your own GPU':'Generated free with Hunyuan3D 2.1'+(o.paint==='yes'?' · colours painted from the picture':''));
+  }catch(e){stage(n,N,paid?(e.message||'Generation failed.'):freeErr(e));if(!paid&&/quota|exceeded|ZeroGPU/i.test(String(e&&e.message||e)))$('keys').showModal();setTitle(null,'Generation stopped. See the message in the panel.')}
   finally{endGen()}
 }
 function relief(){const P=pixels(+$('ires').value),depth=+$('depth').value/30,inv=$('inv').checked,M=maskOf(P),cutM=M.some(v=>!v);
