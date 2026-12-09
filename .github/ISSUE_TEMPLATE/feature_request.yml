@@ -1,0 +1,16 @@
+name: Feature idea
+description: Suggest a new tool, shape, model or workflow
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to make?
+      description: Describe the model or workflow, not only the button.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example or reference picture
+      description: Drag an image here if it helps.

@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kiln 3D Studio</title>
+<meta name="claude:search" content="A browser 3D modelling studio: describe an object or drop in a picture and it builds a 3D model you can orbit, edit, recolour and export as GLB, OBJ or STL. Includes primitive shapes, move/rotate/scale gizmos, undo, a saved-model library and optional cloud AI generators. Like a text-to-3D and image-to-3D generator with a built-in editor and viewer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm, capable workshop tool; few words, the model is the hero.
+   IDEA: a potter's kiln shelf: you shape something, fire it, set it on the shelf.
+   PICTURE: the live 3D viewport itself, filling the centre, with a glazed test piece on load.
+   COLOUR and TYPE: kiln-brick graphite ground, cobalt glaze accent, terracotta support; Sora.
+   LAYOUT: create panel left, viewport centre, inspector right; stacks to viewport-first on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#eceeea,#15171a);--panel:light-dark(#ffffff,#1d2024);--line:light-dark(#d9dcd6,#2c3036);--ink:light-dark(#16181b,#e9ebe7);--mute:light-dark(#5d636b,#9aa1a9);--acc:#2f5bd3;--acc2:#c8643c;--field:light-dark(#f4f5f2,#25292e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Sora,system-ui,sans-serif;overflow:hidden}
+header{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+header h1{font-size:18px;margin:0 12px 0 0;letter-spacing:-.01em}
+header h1 b{color:var(--acc2)}
+.sp{flex:1}
+button,.btn{font:inherit;font-size:14px;min-height:38px;padding:6px 12px;border-radius:9px;border:1px solid var(--line);background:var(--field);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--acc)}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+button:disabled{opacity:.5;cursor:default}
+main{display:grid;grid-template-columns:300px minmax(0,1fr) 270px;height:calc(100% - 56px)}
+aside{background:var(--panel);overflow-y:auto;padding:14px;border-inline:1px solid var(--line)}
+h2{font-size:13px;font-weight:600;color:var(--mute);margin:16px 0 8px}
+h2:first-child{margin-top:0}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:12px}
+.tabs button{padding:6px 2px;font-size:13px}
+textarea,input[type=text],input[type=password],select{width:100%;font:inherit;font-size:16px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--field);color:var(--ink)}
+textarea{min-height:84px;resize:vertical}
+label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chips button{min-height:32px;font-size:13px;padding:4px 10px;border-radius:20px}
+.note{font-size:13px;color:var(--mute);margin:8px 0}
+.status{font-size:13px;margin-top:10px;min-height:20px;color:var(--acc2)}
+#view{position:relative;background:radial-gradient(ellipse at 50% 30%,light-dark(#fbfbf9,#23272c),var(--bg))}
+#view canvas{display:block;width:100%;height:100%;touch-action:none}
+.hud{position:absolute;left:12px;bottom:12px;display:flex;gap:6px;flex-wrap:wrap}
+.hud button{background:var(--panel)}.hud button.on{background:var(--acc);color:#fff}
+.stats{position:absolute;right:12px;top:10px;font-size:12px;color:var(--mute);background:var(--panel);padding:4px 10px;border-radius:20px;border:1px solid var(--line)}
+.busy{position:absolute;inset:0;display:none;place-items:center;background:color-mix(in srgb,var(--bg) 60%,transparent);font-weight:600}
+.busy.show{display:grid}
+.out{list-style:none;padding:0;margin:0}
+.out li{padding:7px 10px;border-radius:8px;cursor:pointer;font-size:14px;display:flex;justify-content:space-between}
+.out li.sel{background:var(--acc);color:#fff}
+.out li:hover:not(.sel){background:var(--field)}
+input[type=range]{width:100%;accent-color:var(--acc)}
+input[type=color]{width:100%;height:38px;border:1px solid var(--line);border-radius:9px;background:var(--field);padding:2px}
+.lib{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lib figure{margin:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer;position:relative}
+.lib img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:var(--field)}
+.lib figcaption{font-size:12px;padding:4px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lib .x{position:absolute;top:4px;right:4px;min-height:26px;padding:0 8px;font-size:12px}
+.model{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:6px 0;cursor:pointer}
+.model.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.model b{font-size:14px}.model span{float:right;font-size:13px;color:var(--acc2);font-weight:600}
+.model small{display:block;color:var(--mute);font-size:12px}
+.drop{border:1.5px dashed var(--line);border-radius:10px;padding:14px;text-align:center;font-size:13px;color:var(--mute);cursor:pointer}
+.drop img{max-width:100%;max-height:140px;display:block;margin:0 auto}
+.hide{display:none!important}
+@media(max-width:900px){body{overflow:auto}main{grid-template-columns:1fr;height:auto}#view{height:62vh;order:-1}aside{border:0;border-top:1px solid var(--line)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
+</head>
+<body>
+<header>
+  <h1>Kiln <b>3D</b></h1>
+  <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
+  <button id="redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
+  <label class="btn" style="margin:0;display:inline-flex;align-items:center;color:var(--ink)">Import<input id="imp" type="file" accept=".glb,.gltf,.obj,.stl" hidden></label>
+  <span class="sp"></span>
+  <button id="save">Save to library</button>
+  <select id="fmt" style="width:auto;font-size:14px"><option value="glb">GLB</option><option value="obj">OBJ</option><option value="stl">STL</option></select>
+  <button id="exp" class="pri">Export</button>
+  <button id="shot">Snapshot PNG</button>
+</header>
+<main>
+<aside id="left">
+  <div class="tabs" role="tablist">
+    <button data-t="text" class="on">Describe</button><button data-t="image">Image</button><button data-t="shapes">Shapes</button><button data-t="cloud">Cloud AI</button>
+  </div>
+
+  <section data-p="text">
+    <h2>Text to 3D</h2>
+    <textarea id="prompt" placeholder="A red vintage scooter with chrome mirrors">A cosy cabin with a stone chimney and a pine tree beside it</textarea>
+    <label for="style">Style</label>
+    <select id="style"><option>Stylized toy</option><option>Realistic proportions</option><option>Low-poly game asset</option><option>Architectural block-out</option></select>
+    <label for="detail">Detail: <span id="detv">24</span> parts</label>
+    <input id="detail" type="range" min="6" max="60" value="24">
+    <div class="row" style="margin-top:10px"><button id="gen" class="pri">Generate</button><button id="refine" title="Change the selected generated model">Refine selected</button></div>
+    <div class="chips" id="ideas"></div>
+    <p class="note" id="aiNote">Here, Describe builds from the built-in shape library (houses, trees, robots, cars and more). For full AI text-to-3D, use the Cloud AI tab with your fal.ai key.</p>
+    <div class="status" id="tStat" aria-live="polite"></div>
+  </section>
+
+  <section data-p="image" class="hide">
+    <h2>Image to 3D</h2>
+    <label class="drop" id="drop"><input id="imgIn" type="file" accept="image/*" hidden><span id="dropTxt">Drop a picture here or click to choose</span><img id="prev" class="hide" alt="Chosen picture"></label>
+    <label for="imode">Method</label>
+    <select id="imode"><option value="relief">Relief (brightness becomes height)</option><option value="extrude">Pixel extrude (silhouette)</option><option value="ai">Interpret with Claude (shapes)</option></select>
+    <label for="depth">Depth</label><input id="depth" type="range" min="1" max="30" value="10">
+    <label for="ires">Resolution</label><input id="ires" type="range" min="32" max="200" value="120">
+    <div class="row"><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="inv"> Invert</label><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="rmbg" checked> Drop light background</label></div>
+    <div class="row" style="margin-top:10px"><button id="igen" class="pri" disabled>Build model</button></div>
+    <div class="status" id="iStat" aria-live="polite"></div>
+  </section>
+
+  <section data-p="shapes" class="hide">
+    <h2>Add a shape</h2>
+    <div class="chips" id="prims"></div>
+    <h2>Library</h2>
+    <p class="note" id="libEmpty">Saved models appear here. They stay in this browser.</p>
+    <div class="lib" id="lib"></div>
+  </section>
+
+  <section data-p="cloud" class="hide">
+    <h2>Cloud AI generators</h2>
+    <p class="note">Production-quality textured meshes from fal.ai, billed to your own key per generation. Works in the downloaded copy of this page; the hosted preview cannot reach outside services.</p>
+    <div id="models"></div>
+    <label for="ckey">fal.ai API key</label>
+    <input id="ckey" type="password" autocomplete="off" placeholder="key id:secret">
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="ckeep"> Remember key in this browser</label>
+    <label for="cprompt" id="cpl">Prompt</label>
+    <textarea id="cprompt">A weathered bronze statue of a fox sitting upright</textarea>
+    <div id="cimgWrap" class="hide"><label class="drop"><input id="cimg" type="file" accept="image/*" hidden><span id="cimgTxt">Choose a picture</span></label></div>
+    <div class="row" style="margin-top:10px"><button id="cgo" class="pri">Generate (<span id="cprice">$0.10</span>)</button></div>
+    <div class="status" id="cStat" aria-live="polite"></div>
+  </section>
+</aside>
+
+<div id="view">
+  <div class="stats" id="stats">0 triangles</div>
+  <div class="hud">
+    <button id="mT" class="on" title="Move (W)">Move</button><button id="mR" title="Rotate (E)">Rotate</button><button id="mS" title="Scale (R)">Scale</button>
+    <button id="spin">Turntable</button><button id="frame">Frame</button>
+  </div>
+  <div class="busy" id="busy"><span id="busyTxt">Working…</span></div>
+</div>
+
+<aside id="right">
+  <h2>Scene</h2>
+  <ul class="out" id="out"></ul>
+  <div id="insp" class="hide">
+    <h2>Selected</h2>
+    <label for="oname">Name</label><input id="oname" type="text">
+    <label for="ocol">Colour</label><input id="ocol" type="color" value="#2f5bd3">
+    <label for="omet">Metalness</label><input id="omet" type="range" min="0" max="1" step=".01">
+    <label for="orou">Roughness</label><input id="orou" type="range" min="0" max="1" step=".01">
+    <div class="row" style="margin-top:12px"><button id="dup">Duplicate</button><button id="del">Delete</button></div>
+    <div class="row" style="margin-top:6px"><button id="floor">Drop to floor</button><button id="ctr">Centre</button></div>
+  </div>
+  <h2>View</h2>
+  <label for="light">Lighting</label>
+  <select id="light"><option value="studio">Studio</option><option value="sunset">Golden hour</option><option value="night">Night</option><option value="bright">Bright</option></select>
+  <div class="row" style="margin-top:10px"><button id="grid" class="on">Grid</button><button id="wire">Wireframe</button></div>
+  <button id="clear" style="width:100%;margin-top:14px">Clear scene</button>
+</aside>
+</main>
+
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {TransformControls} from 'three/addons/controls/TransformControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {OBJLoader} from 'three/addons/loaders/OBJLoader.js';
+import {STLLoader} from 'three/addons/loaders/STLLoader.js';
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+import {OBJExporter} from 'three/addons/exporters/OBJExporter.js';
+import {STLExporter} from 'three/addons/exporters/STLExporter.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+{
+const $=id=>document.getElementById(id);
+const view=$('view');
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+view.prepend(renderer.domElement);
+const scene=new THREE.Scene();
+const pmrem=new THREE.PMREMGenerator(renderer);
+scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;
+const cam=new THREE.PerspectiveCamera(45,1,.01,500);cam.position.set(4,3,5);
+const orbit=new OrbitControls(cam,renderer.domElement);orbit.enableDamping=true;orbit.target.set(0,.8,0);
+const hemi=new THREE.HemisphereLight(0xffffff,0x444444,.6);scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xffffff,1.6);sun.position.set(5,9,6);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-8,right:8,top:8,bottom:-8});scene.add(sun);
+const grid=new THREE.GridHelper(20,40,0x888888,0x888888);grid.material.opacity=.25;grid.material.transparent=true;scene.add(grid);
+const shadowFloor=new THREE.Mesh(new THREE.PlaneGeometry(40,40),new THREE.ShadowMaterial({opacity:.18}));shadowFloor.rotation.x=-Math.PI/2;shadowFloor.receiveShadow=true;scene.add(shadowFloor);
+const root=new THREE.Group();root.name='Scene';scene.add(root);
+const gizmo=new TransformControls(cam,renderer.domElement);scene.add(gizmo.getHelper());
+gizmo.addEventListener('dragging-changed',e=>{orbit.enabled=!e.value;if(!e.value)commit()});
+let sel=null,wire=false;
+
+function resize(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+const ro=new ResizeObserver(resize);ro.observe(view);
+renderer.setAnimationLoop(()=>{orbit.update();renderer.render(scene,cam)});
+
+// ---------- helpers ----------
+const busy=(t)=>{$('busy').classList.toggle('show',!!t);if(t)$('busyTxt').textContent=t};
+function mat(color='#cccccc',metalness=.1,roughness=.6){return new THREE.MeshStandardMaterial({color,metalness,roughness,wireframe:wire})}
+function prep(obj){obj.traverse(o=>{if(o.isMesh){o.castShadow=o.receiveShadow=true;if(o.material&&!Array.isArray(o.material))o.material.wireframe=wire}});return obj}
+function unitGeo(shape){
+  const s=(shape||'box').toLowerCase();let g;
+  if(s==='sphere')g=new THREE.SphereGeometry(.5,32,20);
+  else if(s==='cylinder')g=new THREE.CylinderGeometry(.5,.5,1,32);
+  else if(s==='cone')g=new THREE.ConeGeometry(.5,1,32);
+  else if(s==='torus'){g=new THREE.TorusGeometry(.36,.14,16,40);}
+  else if(s==='capsule'){g=new THREE.CapsuleGeometry(.25,.5,8,16);g.scale(2,1,2)}
+  else if(s==='plane'){g=new THREE.BoxGeometry(1,.02,1)}
+  else if(s==='tetrahedron')g=new THREE.TetrahedronGeometry(.5);
+  else if(s==='octahedron')g=new THREE.OctahedronGeometry(.5);
+  else if(s==='dodecahedron')g=new THREE.DodecahedronGeometry(.5);
+  else if(s==='icosahedron')g=new THREE.IcosahedronGeometry(.5);
+  else if(s==='wedge'){const sh=new THREE.Shape([new THREE.Vector2(-.5,-.5),new THREE.Vector2(.5,-.5),new THREE.Vector2(-.5,.5)]);g=new THREE.ExtrudeGeometry(sh,{depth:1,bevelEnabled:false});g.translate(0,0,-.5)}
+  else if(s==='halfsphere'||s==='dome'){g=new THREE.SphereGeometry(.5,32,16,0,Math.PI*2,0,Math.PI/2);g.translate(0,-.25,0);g.scale(1,2,1)}
+  else g=new THREE.BoxGeometry(1,1,1);
+  return g;
+}
+const D=Math.PI/180;
+function buildParts(spec){
+  const g=new THREE.Group();g.name=(spec.name||'Model').slice(0,40);
+  for(const p of (spec.parts||[]).slice(0,80)){
+    const m=new THREE.Mesh(unitGeo(p.shape),mat(p.color||'#bbbbbb',+p.metalness||0,p.roughness??.6));
+    const sz=p.size||[1,1,1];m.scale.set(+sz[0]||.1,+sz[1]||.1,+sz[2]||.1);
+    const ps=p.position||[0,0,0];m.position.set(+ps[0]||0,+ps[1]||0,+ps[2]||0);
+    const r=p.rotation||[0,0,0];m.rotation.set((+r[0]||0)*D,(+r[1]||0)*D,(+r[2]||0)*D);
+    m.name=String(p.label||p.shape||'part').slice(0,30);g.add(m);
+  }
+  g.userData.parts=spec;return prep(g);
+}
+function addObj(o,{place=true,select=true}={}){
+  if(place){const b=new THREE.Box3().setFromObject(o);if(isFinite(b.min.y))o.position.y-=b.min.y;
+    if(root.children.length){const rb=new THREE.Box3().setFromObject(root);if(!rb.isEmpty())o.position.x+=rb.max.x-b.min.x+.4}}
+  root.add(o);if(select)pick(o);commit();frame();
+}
+function tris(){let t=0;root.traverse(o=>{if(o.isMesh){const g=o.geometry;t+=(g.index?g.index.count:g.attributes.position.count)/3}});return Math.round(t)}
+
+// ---------- selection / outliner ----------
+function pick(o){sel=o;if(o)gizmo.attach(o);else gizmo.detach();renderOut();fillInsp()}
+function renderOut(){
+  const ul=$('out');ul.innerHTML='';
+  root.children.forEach(c=>{const li=document.createElement('li');li.textContent=c.name||'Object';if(c===sel)li.className='sel';li.onclick=()=>pick(c);ul.append(li)});
+  if(!root.children.length){const li=document.createElement('li');li.textContent='Empty. Describe something to start.';li.style.cursor='default';ul.append(li)}
+  $('stats').textContent=tris().toLocaleString()+' triangles';
+}
+function firstMat(o){let m=null;o.traverse(x=>{if(!m&&x.isMesh)m=Array.isArray(x.material)?x.material[0]:x.material});return m}
+function fillInsp(){
+  $('insp').classList.toggle('hide',!sel);if(!sel)return;
+  $('oname').value=sel.name;const m=firstMat(sel);
+  if(m&&m.color){$('ocol').value='#'+m.color.getHexString();$('omet').value=m.metalness??0;$('orou').value=m.roughness??.5}
+}
+function eachMat(o,f){o.traverse(x=>{if(x.isMesh){if(!x.userData.own){x.material=Array.isArray(x.material)?x.material.map(a=>a.clone()):x.material.clone();x.userData.own=1}(Array.isArray(x.material)?x.material:[x.material]).forEach(f)}})}
+$('oname').oninput=e=>{if(sel){sel.name=e.target.value;renderOut()}};$('oname').onchange=commit;
+$('ocol').oninput=e=>sel&&eachMat(sel,m=>{if(m.color){m.color.set(e.target.value);if(m.map){m.map=null;m.needsUpdate=true}if(m.vertexColors){m.vertexColors=false;m.needsUpdate=true}}});
+$('omet').oninput=e=>sel&&eachMat(sel,m=>m.metalness=+e.target.value);
+$('orou').oninput=e=>sel&&eachMat(sel,m=>m.roughness=+e.target.value);
+['ocol','omet','orou'].forEach(i=>$(i).onchange=commit);
+$('dup').onclick=()=>{if(!sel)return;const c=sel.clone(true);c.traverse(x=>{if(x.isMesh){x.material=x.material.clone();x.userData.own=1}});c.position.x+=new THREE.Box3().setFromObject(sel).getSize(new THREE.Vector3()).x+.2;c.name=sel.name+' copy';root.add(c);pick(c);commit()};
+$('del').onclick=()=>{if(!sel)return;root.remove(sel);pick(null);commit()};
+$('floor').onclick=()=>{if(!sel)return;const b=new THREE.Box3().setFromObject(sel);sel.position.y-=b.min.y;commit()};
+$('ctr').onclick=()=>{if(!sel)return;const b=new THREE.Box3().setFromObject(sel),c=b.getCenter(new THREE.Vector3());sel.position.x-=c.x;sel.position.z-=c.z;commit()};
+let down=null;
+renderer.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+renderer.domElement.addEventListener('pointerup',e=>{
+  if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>4||gizmo.dragging)return;
+  const r=renderer.domElement.getBoundingClientRect(),v=new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
+  const rc=new THREE.Raycaster();rc.setFromCamera(v,cam);const hit=rc.intersectObjects(root.children,true)[0];
+  if(!hit){pick(null);return}let o=hit.object;while(o.parent&&o.parent!==root)o=o.parent;pick(o);
+});
+const modes={mT:'translate',mR:'rotate',mS:'scale'};
+function setMode(id){gizmo.setMode(modes[id]);Object.keys(modes).forEach(k=>$(k).classList.toggle('on',k===id))}
+Object.keys(modes).forEach(k=>$(k).onclick=()=>setMode(k));
+
+// ---------- history ----------
+let hist=[],hi=-1,restoring=false;const loader=new THREE.ObjectLoader();
+function commit(){if(restoring)return;hist=hist.slice(0,hi+1);hist.push(root.toJSON());if(hist.length>30)hist.shift();hi=hist.length-1;renderOut();updUndo()}
+function restore(j){restoring=true;const g=loader.parse(j);root.clear();[...g.children].forEach(c=>root.add(prep(c)));restoring=false;pick(null)}
+function updUndo(){$('undo').disabled=hi<=0;$('redo').disabled=hi>=hist.length-1}
+$('undo').onclick=()=>{if(hi>0){hi--;restore(hist[hi]);updUndo()}};
+$('redo').onclick=()=>{if(hi<hist.length-1){hi++;restore(hist[hi]);updUndo()}};
+addEventListener('keydown',e=>{
+  if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
+  const k=e.key.toLowerCase();
+  if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();(e.shiftKey?$('redo'):$('undo')).click()}
+  else if(k==='w')setMode('mT');else if(k==='e')setMode('mR');else if(k==='r')setMode('mS');
+  else if((k==='delete'||k==='backspace')&&sel)$('del').click();else if(k==='f')frame();
+});
+
+// ---------- view ----------
+function frame(){const b=new THREE.Box3().setFromObject(sel||root);if(b.isEmpty())return;const s=b.getSize(new THREE.Vector3()).length(),c=b.getCenter(new THREE.Vector3());
+  orbit.target.copy(c);const dir=cam.position.clone().sub(c).normalize();cam.position.copy(c).addScaledVector(dir,Math.max(s*1.4,1.5))}
+$('frame').onclick=frame;
+$('spin').onclick=()=>{orbit.autoRotate=!orbit.autoRotate;$('spin').classList.toggle('on',orbit.autoRotate)};
+$('grid').onclick=()=>{grid.visible=!grid.visible;$('grid').classList.toggle('on',grid.visible)};
+$('wire').onclick=()=>{wire=!wire;$('wire').classList.toggle('on',wire);root.traverse(o=>{if(o.isMesh)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.wireframe=wire)})};
+const lights={studio:[0xffffff,1.6,.6,1],sunset:[0xffb070,2.2,.35,.8],night:[0x8fb0ff,.7,.25,.35],bright:[0xffffff,2,.9,1.15]};
+$('light').onchange=e=>{const L=lights[e.target.value];sun.color.set(L[0]);sun.intensity=L[1];hemi.intensity=L[2];renderer.toneMappingExposure=L[3]};
+$('clear').onclick=()=>{root.clear();pick(null);commit()};
+
+// ---------- tabs ----------
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('[data-p]').forEach(p=>p.classList.toggle('hide',p.dataset.p!==b.dataset.t))});
+
+// ---------- primitives ----------
+const PR=[['Box','box','#c8643c'],['Sphere','sphere','#2f5bd3'],['Cylinder','cylinder','#7a9a5a'],['Cone','cone','#d9a441'],['Torus','torus','#8a5cc2'],['Capsule','capsule','#3c9a9a'],['Wedge','wedge','#b24a4a'],['Dome','dome','#9aa1a9'],['Gem','icosahedron','#4cb3e0'],['Slab','plane','#777777']];
+$('prims').innerHTML=PR.map((p,i)=>`<button data-i="${i}">${p[0]}</button>`).join('');
+$('prims').onclick=e=>{const i=e.target.dataset.i;if(i==null)return;const p=PR[i];const m=new THREE.Mesh(unitGeo(p[1]),mat(p[2],.1,.5));m.name=p[0];prep(m);addObj(m)};
+
+// ---------- built-in shape library (offline text-to-3D) ----------
+const T={
+ tree:{name:'Pine tree',parts:[{shape:'cylinder',size:[.25,.6,.25],position:[0,.3,0],color:'#6b4a2b'},{shape:'cone',size:[1.4,1,1.4],position:[0,.95,0],color:'#2f6b3a'},{shape:'cone',size:[1.1,.9,1.1],position:[0,1.45,0],color:'#357a42'},{shape:'cone',size:[.75,.8,.75],position:[0,1.9,0],color:'#3d8a4a'}]},
+ house:{name:'House',parts:[{shape:'box',size:[2,1.2,1.6],position:[0,.6,0],color:'#e8dcc8'},{shape:'wedge',size:[1.2,.9,1.7],position:[-.6,1.65,0],rotation:[0,180,0],color:'#9c3b2e'},{shape:'wedge',size:[1.2,.9,1.7],position:[.6,1.65,0],rotation:[0,0,0],color:'#9c3b2e'},{shape:'box',size:[.4,.75,.05],position:[0,.375,.81],color:'#5a3a22'},{shape:'box',size:[.4,.35,.05],position:[-.6,.75,.81],color:'#9fd3f0'},{shape:'box',size:[.4,.35,.05],position:[.6,.75,.81],color:'#9fd3f0'},{shape:'box',size:[.3,.7,.3],position:[.55,2,-.3],color:'#7d7d7d'}]},
+ robot:{name:'Robot',parts:[{shape:'box',size:[1,1.1,.6],position:[0,1.25,0],color:'#9aa7b4',metalness:.7,roughness:.3},{shape:'box',size:[.7,.55,.55],position:[0,2.1,0],color:'#b8c4cf',metalness:.7,roughness:.3},{shape:'sphere',size:[.14,.14,.05],position:[-.16,2.15,.28],color:'#39d0ff'},{shape:'sphere',size:[.14,.14,.05],position:[.16,2.15,.28],color:'#39d0ff'},{shape:'cylinder',size:[.04,.3,.04],position:[0,2.5,0],color:'#555555'},{shape:'sphere',size:[.1,.1,.1],position:[0,2.67,0],color:'#c8643c'},{shape:'capsule',size:[.22,.9,.22],position:[-.65,1.2,0],color:'#7d8a96',metalness:.7},{shape:'capsule',size:[.22,.9,.22],position:[.65,1.2,0],color:'#7d8a96',metalness:.7},{shape:'box',size:[.3,.7,.3],position:[-.25,.35,0],color:'#6a7682',metalness:.6},{shape:'box',size:[.3,.7,.3],position:[.25,.35,0],color:'#6a7682',metalness:.6}]},
+ car:{name:'Car',parts:[{shape:'box',size:[2.2,.45,1],position:[0,.45,0],color:'#c0392b',metalness:.5,roughness:.3},{shape:'box',size:[1.2,.4,.9],position:[-.1,.88,0],color:'#c0392b',metalness:.5,roughness:.3},{shape:'box',size:[1.1,.32,.92],position:[-.1,.9,0],color:'#bfe3f5',roughness:.1},...[[-.7,.5],[.7,.5],[-.7,-.5],[.7,-.5]].map(([x,z])=>({shape:'cylinder',size:[.42,.18,.42],position:[x,.21,z],rotation:[90,0,0],color:'#222222'}))]},
+ chair:{name:'Chair',parts:[{shape:'box',size:[.9,.08,.9],position:[0,.5,0],color:'#a0703c'},{shape:'box',size:[.9,.9,.08],position:[0,.95,-.41],color:'#a0703c'},...[[-.4,-.4],[.4,-.4],[-.4,.4],[.4,.4]].map(([x,z])=>({shape:'box',size:[.07,.5,.07],position:[x,.25,z],color:'#7a5229'}))]},
+ snowman:{name:'Snowman',parts:[{shape:'sphere',size:[1.2,1.2,1.2],position:[0,.6,0],color:'#f4f6f8'},{shape:'sphere',size:[.85,.85,.85],position:[0,1.5,0],color:'#f4f6f8'},{shape:'sphere',size:[.6,.6,.6],position:[0,2.15,0],color:'#f4f6f8'},{shape:'cone',size:[.1,.35,.1],position:[0,2.15,.4],rotation:[90,0,0],color:'#e67e22'},{shape:'cylinder',size:[.5,.04,.5],position:[0,2.42,0],color:'#222222'},{shape:'cylinder',size:[.34,.35,.34],position:[0,2.6,0],color:'#222222'}]},
+ rocket:{name:'Rocket',parts:[{shape:'cylinder',size:[.6,1.8,.6],position:[0,1.2,0],color:'#ecf0f1',metalness:.4},{shape:'cone',size:[.6,.7,.6],position:[0,2.45,0],color:'#c8643c'},{shape:'sphere',size:[.28,.28,.1],position:[0,1.6,.3],color:'#2f5bd3'},...[0,120,240].map(a=>({shape:'wedge',size:[.08,.6,.5],position:[Math.sin(a*D)*.4,.5,Math.cos(a*D)*.4],rotation:[0,a+90,0],color:'#c8643c'})),{shape:'cone',size:[.4,.3,.4],position:[0,.15,0],rotation:[180,0,0],color:'#555555'}]},
+ mushroom:{name:'Mushroom',parts:[{shape:'cylinder',size:[.4,.9,.4],position:[0,.45,0],color:'#f2e6d0'},{shape:'dome',size:[1.4,.6,1.4],position:[0,1.15,0],color:'#c0392b'},...[[.3,.1],[-.25,.3],[0,-.4],[.4,-.35],[-.4,-.2]].map(([x,z])=>({shape:'sphere',size:[.14,.08,.14],position:[x,1.32,z],color:'#ffffff'}))]},
+ table:{name:'Table',parts:[{shape:'box',size:[1.8,.08,1],position:[0,.78,0],color:'#8b5a2b'},...[[-.8,-.42],[.8,-.42],[-.8,.42],[.8,.42]].map(([x,z])=>({shape:'cylinder',size:[.08,.74,.08],position:[x,.37,z],color:'#5c3a1b'}))]},
+ cup:{name:'Mug',parts:[{shape:'cylinder',size:[.7,.8,.7],position:[0,.4,0],color:'#2f5bd3'},{shape:'torus',size:[.5,.5,.25],position:[.42,.42,0],rotation:[0,0,0],color:'#2f5bd3'},{shape:'cylinder',size:[.6,.02,.6],position:[0,.79,0],color:'#3b2416'}]},
+};
+const alias={pine:'tree',forest:'tree',cabin:'house',home:'house',hut:'house',building:'house',bot:'robot',android:'robot',vehicle:'car',truck:'car',seat:'chair',stool:'chair',snow:'snowman',spaceship:'rocket',ship:'rocket',toadstool:'mushroom',desk:'table',mug:'cup',coffee:'cup'};
+function localGen(text){
+  const w=text.toLowerCase().match(/[a-z]+/g)||[];const keys=[];for(const x of w){const k=T[x]?x:alias[x];if(k&&!keys.includes(k))keys.push(k)}
+  if(!keys.length)return {name:text.slice(0,30)||'Sculpture',parts:[{shape:'cylinder',size:[1,.2,1],position:[0,.1,0],color:'#555'},{shape:'torus',size:[1,1,.3],position:[0,.9,0],color:'#c8643c',metalness:.6,roughness:.3},{shape:'icosahedron',size:[.5,.5,.5],position:[0,.9,0],color:'#2f5bd3',metalness:.3}]};
+  const parts=[];let x=-(keys.length-1)*1.4;
+  for(const k of keys){for(const p of T[k].parts)parts.push({...p,position:[p.position[0]+x,p.position[1],p.position[2]]});x+=2.8}
+  return {name:keys.map(k=>T[k].name).join(' + '),parts};
+}
+const IDEAS=['A cosy cabin with a pine tree','A friendly robot waving','A red sports car','A chess knight','A desk lamp','A sailing boat','A wizard tower','A cactus in a pot'];
+$('ideas').innerHTML=IDEAS.map(i=>`<button>${i}</button>`).join('');
+$('ideas').onclick=e=>{if(e.target.tagName==='BUTTON'){$('prompt').value=e.target.textContent;$('gen').click()}};
+$('detail').oninput=e=>$('detv').textContent=e.target.value;
+
+// ---------- Claude (sample) ----------
+let sample=null,canSeeImages=false;
+(async()=>{try{if(!window.claude)return;sample=await window.claude.use('sample');if(sample){$('aiNote').textContent='Builds the model with Claude from simple solids. You can also refine the selected model in words.';try{canSeeImages=!!(await sample.limits()).images}catch(e){}}}catch(e){}})();
+const SPEC=n=>`Return ONLY a JSON object, no prose, no code fence: {"name":string,"parts":[{"label":string,"shape":one of box|sphere|cylinder|cone|torus|capsule|wedge|dome|plane|tetrahedron|octahedron|dodecahedron|icosahedron,"size":[x,y,z] (bounding box in metres),"position":[x,y,z] (centre),"rotation":[x,y,z] (degrees),"color":"#rrggbb","metalness":0-1,"roughness":0-1}]}.
+Rules: Y is up, the model rests on y=0, front faces +Z, overall height about 1.5 to 3 units. Use about ${n} parts. Parts must touch or overlap so the object is one connected piece. Use symmetry where the object is symmetric. "wedge" is a right-triangle prism with the right angle at bottom-left (-x,-y) when unrotated; "dome" is a half sphere sitting on its flat base; a torus lies in the XY plane (rotate 90 on X to lay it flat). Pick realistic colours.`;
+function parseJSON(t){const s=t.indexOf('{'),e=t.lastIndexOf('}');if(s<0||e<s)throw new Error('No model came back');return JSON.parse(t.slice(s,e+1))}
+async function ask(prompt,opts={}){const r=await sample(prompt,{modelTier:'default',...opts});return parseJSON(r.text)}
+$('gen').onclick=async()=>{
+  const text=$('prompt').value.trim();if(!text)return;const st=$('tStat');st.textContent='';
+  if(!sample){addObj(buildParts(localGen(text)));st.textContent='Built from the shape library. For any object, try the Cloud AI tab.';return}
+  busy('Shaping “'+text.slice(0,40)+'”…');
+  try{const spec=await ask(`Design a 3D model of: ${text}\nStyle: ${$('style').value}.\n${SPEC($('detail').value)}`);addObj(buildParts(spec));st.textContent=`Built “${spec.name}” from ${spec.parts.length} parts.`}
+  catch(e){st.textContent=(e.code==='rate_limited'?'Claude is busy, try again in a minute. ':'Generation failed. ')+'Used the shape library instead.';addObj(buildParts(localGen(text)))}
+  finally{busy()}
+};
+$('refine').onclick=async()=>{
+  const st=$('tStat');
+  if(!sel||!sel.userData.parts){st.textContent='Select a model made with Describe first.';return}
+  if(!sample){st.textContent='Refining needs Claude.';return}
+  const ins=$('prompt').value.trim();busy('Refining…');
+  try{const spec=await ask(`Here is a 3D model as JSON:\n${JSON.stringify(sel.userData.parts)}\nChange it as follows: ${ins}\nKeep everything else the same.\n${SPEC(Math.max(sel.userData.parts.parts.length,+$('detail').value))}`);
+    const n=buildParts(spec);n.position.copy(sel.position);n.rotation.copy(sel.rotation);n.scale.copy(sel.scale);const i=root.children.indexOf(sel);root.remove(sel);root.add(n);if(i>=0){root.children.splice(root.children.indexOf(n),1);root.children.splice(i,0,n)}
+    pick(n);commit();st.textContent='Refined “'+spec.name+'”.'}
+  catch(e){st.textContent='Refine failed: '+(e.message||e.code||'unknown error')}
+  finally{busy()}
+};
+
+// ---------- image to 3D ----------
+let img=null,imgBlob=null;const _c=new THREE.Color();
+function loadImg(file,cb){const u=URL.createObjectURL(file);const im=new Image();im.onload=()=>cb(im,u);im.src=u}
+function setImage(f){if(!f||!f.type.startsWith('image/'))return;imgBlob=f;loadImg(f,(im,u)=>{img=im;$('prev').src=u;$('prev').classList.remove('hide');$('dropTxt').classList.add('hide');$('igen').disabled=false})}
+$('imgIn').onchange=e=>setImage(e.target.files[0]);
+$('drop').ondragover=e=>e.preventDefault();$('drop').ondrop=e=>{e.preventDefault();setImage(e.dataTransfer.files[0])};
+function pixels(res){const r=Math.min(1,res/Math.max(img.width,img.height));const w=Math.max(2,Math.round(img.width*r)),h=Math.max(2,Math.round(img.height*r));
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(img,0,0,w,h);return {w,h,d:x.getImageData(0,0,w,h).data}}
+function maskOf(P,rm){const m=new Uint8Array(P.w*P.h);for(let i=0;i<m.length;i++){const a=P.d[i*4+3],l=(P.d[i*4]+P.d[i*4+1]+P.d[i*4+2])/3;m[i]=a>40&&!(rm&&l>232)?1:0}return m}
+function relief(){
+  const P=pixels(+$('ires').value),depth=+$('depth').value/30,inv=$('inv').checked,rm=$('rmbg').checked,M=maskOf(P,rm);
+  const W=2.4,H=W*P.h/P.w,g=new THREE.PlaneGeometry(W,H,P.w-1,P.h-1),pos=g.attributes.position,col=new Float32Array(pos.count*3);
+  for(let i=0;i<pos.count;i++){const p=i*4;let l=(P.d[p]+P.d[p+1]+P.d[p+2])/765;if(inv)l=1-l;pos.setZ(i,M[i]?l*depth*.6+.02:0);_c.setRGB(P.d[p]/255,P.d[p+1]/255,P.d[p+2]/255,THREE.SRGBColorSpace);col[i*3]=_c.r;col[i*3+1]=_c.g;col[i*3+2]=_c.b}
+  if(rm){const idx=g.index.array,keep=[];for(let i=0;i<idx.length;i+=3){if(M[idx[i]]||M[idx[i+1]]||M[idx[i+2]])keep.push(idx[i],idx[i+1],idx[i+2])}g.setIndex(keep)}
+  g.setAttribute('color',new THREE.BufferAttribute(col,3));g.computeVertexNormals();
+  const back=new THREE.Mesh(new THREE.BoxGeometry(W,H,.04),mat('#3a3d42'));back.position.z=-.02;
+  const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.7,side:THREE.DoubleSide}));
+  const grp=new THREE.Group();grp.add(m);if(!rm)grp.add(back);grp.name='Relief';grp.position.y=H/2;return prep(grp);
+}
+function extrude(){
+  const P=pixels(Math.min(+$('ires').value,110)),M=maskOf(P,$('rmbg').checked),depth=+$('depth').value/30,inv=$('inv').checked;
+  const cell=2.4/P.w,geos=[];
+  for(let y=0;y<P.h;y++)for(let x=0;x<P.w;x++){const i=y*P.w+x;if(!M[i])continue;const p=i*4;let l=(P.d[p]+P.d[p+1]+P.d[p+2])/765;if(inv)l=1-l;
+    const dz=cell*2+depth*.5*(1-l*.6);const b=new THREE.BoxGeometry(cell,cell,dz);b.translate((x-P.w/2)*cell,(P.h-y)*cell,dz/2);
+    _c.setRGB(P.d[p]/255,P.d[p+1]/255,P.d[p+2]/255,THREE.SRGBColorSpace);const c=new Float32Array(b.attributes.position.count*3);for(let k=0;k<c.length;k+=3){c[k]=_c.r;c[k+1]=_c.g;c[k+2]=_c.b}b.setAttribute('color',new THREE.BufferAttribute(c,3));b.deleteAttribute('uv');geos.push(b)}
+  if(!geos.length)throw new Error('Nothing left after removing the background. Untick “Drop light background”.');
+  const g=mergeGeometries(geos);const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.6}));m.name='Pixel extrude';return prep(m);
+}
+$('igen').onclick=async()=>{
+  const st=$('iStat');st.textContent='';if(!img)return;const mode=$('imode').value;
+  try{
+    if(mode==='ai'){
+      if(!sample||!canSeeImages){st.textContent='Picture reading by Claude is not available here. Try Relief or Pixel extrude.';return}
+      busy('Reading the picture…');const spec=await ask(`Look at the attached picture and build a 3D model of its main subject.\n${SPEC($('detail').value)}`,{images:[imgBlob]});addObj(buildParts(spec));st.textContent=`Built “${spec.name}”.`;
+    }else{busy('Building mesh…');await new Promise(r=>setTimeout(r,30));addObj(mode==='relief'?relief():extrude());st.textContent='Done. Tip: Drop to floor and Turntable show it off.'}
+  }catch(e){st.textContent=e.message||'Could not build that.'}finally{busy()}
+};
+
+// ---------- cloud (fal.ai) ----------
+const CM=[
+ {id:'fal-ai/hyper3d/rodin/v2.5/text-to-3d/fast',n:'Rodin 2.5 Fast',k:'text',p:.10,d:'Text to textured mesh, quick drafts'},
+ {id:'fal-ai/hunyuan3d-v3/text-to-3d',n:'Hunyuan3D 3',k:'text',p:.375,d:'Text to detailed textured mesh',body:{generate_type:'Normal'}},
+ {id:'fal-ai/trellis-2',n:'TRELLIS 2',k:'image',p:.30,d:'Picture to high-fidelity mesh (1024p)'},
+ {id:'tripo3d/tripo/v2.5/image-to-3d',n:'Tripo 2.5',k:'image',p:.30,d:'Picture to clean, game-ready mesh',body:{texture:'standard'}},
+];
+let cm=CM[0],cImg=null;const money=p=>'$'+(Math.round(p*1000)%10?p.toFixed(3):p.toFixed(2));
+function renderModels(){$('models').innerHTML=CM.map((m,i)=>`<div class="model${m===cm?' on':''}" data-i="${i}" tabindex="0"><b>${m.n}</b><span>${money(m.p)}</span><small>${m.d}</small></div>`).join('');
+  $('cprice').textContent=money(cm.p);const isT=cm.k==='text';$('cprompt').classList.toggle('hide',!isT);$('cpl').classList.toggle('hide',!isT);$('cimgWrap').classList.toggle('hide',isT)}
+$('models').onclick=e=>{const d=e.target.closest('.model');if(d){cm=CM[d.dataset.i];renderModels()}};renderModels();
+try{const k=localStorage.getItem('kiln.falkey');if(k){$('ckey').value=k;$('ckeep').checked=true}}catch(e){}
+$('cimg').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{cImg=r.result;$('cimgTxt').textContent=f.name};r.readAsDataURL(f)};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function findGlb(o){if(!o||typeof o!=='object')return null;for(const k of ['model_glb','model_mesh','glb','pbr_model','base_model']){const v=o[k];if(v&&v.url&&/\.glb|\.gltf|^https/.test(v.url))return v.url}
+  if(o.model_urls?.glb?.url)return o.model_urls.glb.url;for(const v of Object.values(o)){const r=typeof v==='object'?findGlb(v):null;if(r)return r}return null}
+$('cgo').onclick=async()=>{
+  const st=$('cStat'),key=$('ckey').value.trim();if(!key){st.textContent='Paste your fal.ai key first.';return}
+  try{$('ckeep').checked?localStorage.setItem('kiln.falkey',key):localStorage.removeItem('kiln.falkey')}catch(e){}
+  const body={...(cm.body||{})};if(cm.k==='text'){body.prompt=$('cprompt').value.trim();if(!body.prompt)return}else{if(!cImg){st.textContent='Choose a picture first.';return}body.image_url=cImg}
+  const H={'Authorization':'Key '+key,'Content-Type':'application/json'};$('cgo').disabled=true;
+  try{
+    st.textContent='Submitting…';
+    const sub=await (await fetch('https://queue.fal.run/'+cm.id,{method:'POST',headers:H,body:JSON.stringify(body)})).json();
+    if(!sub.status_url)throw new Error(sub.detail?JSON.stringify(sub.detail).slice(0,160):'The service refused the request.');
+    let s,t0=Date.now();do{await sleep(2500);s=await (await fetch(sub.status_url,{headers:H})).json();st.textContent=`${s.status==='IN_QUEUE'?'Queued':'Generating'}… ${Math.round((Date.now()-t0)/1000)}s`}while(s.status!=='COMPLETED'&&Date.now()-t0<6e5);
+    const res=await (await fetch(sub.response_url,{headers:H})).json();const url=findGlb(res);if(!url)throw new Error('No GLB in the result.');
+    st.textContent='Downloading mesh…';const buf=await (await fetch(url)).arrayBuffer();
+    new GLTFLoader().parse(buf,'',g=>{const o=g.scene;o.name=cm.n+' model';normalize(o);addObj(prep(o));st.textContent='Done. About '+money(cm.p)+' was charged to your fal.ai account.'},e=>st.textContent='Could not read the mesh.');
+  }catch(e){st.textContent=e instanceof TypeError?'Could not reach fal.ai from this page. Download the page and open it from your computer to use cloud models.':e.message}
+  finally{$('cgo').disabled=false}
+};
+function normalize(o){const b=new THREE.Box3().setFromObject(o),s=b.getSize(new THREE.Vector3()),m=Math.max(s.x,s.y,s.z)||1;o.scale.multiplyScalar(2/m)}
+
+// ---------- import ----------
+$('imp').onchange=e=>{const f=e.target.files[0];if(!f)return;const ext=f.name.split('.').pop().toLowerCase(),r=new FileReader();
+  r.onload=()=>{try{let o;
+    if(ext==='stl'){o=new THREE.Mesh(new STLLoader().parse(r.result),mat('#b9bec4',.2,.5))}
+    else if(ext==='obj'){o=new OBJLoader().parse(new TextDecoder().decode(r.result))}
+    else{new GLTFLoader().parse(r.result,'',g=>{const s=g.scene;s.name=f.name;normalize(s);addObj(prep(s))},()=>alertMsg('Could not read that file.'));return}
+    o.name=f.name;normalize(o);addObj(prep(o))}catch(err){alertMsg('Could not read that file.')}};
+  r.readAsArrayBuffer(f);e.target.value=''};
+function alertMsg(t){$('stats').textContent=t}
+
+// ---------- export / snapshot / library ----------
+let dl=null;(async()=>{try{if(window.claude)dl=await window.claude.use('downloads')}catch(e){}})();
+async function save(filename,data,type){
+  if(dl){try{await dl.save({filename,data:data instanceof Blob?data:new Blob([data],{type})});return}catch(e){if(e&&e.code==='declined')return}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(data instanceof Blob?data:new Blob([data],{type}));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+const fname=()=>((sel||root.children[0])?.name||'model').replace(/[^\w-]+/g,'-').slice(0,30)||'model';
+$('exp').onclick=async()=>{
+  if(!root.children.length)return;const f=$('fmt').value,target=sel||root;gizmo.detach();
+  try{if(f==='glb'){const b=await new GLTFExporter().parseAsync(target,{binary:true});await save(fname()+'.glb',new Blob([b],{type:'model/gltf-binary'}))}
+    else if(f==='obj')await save(fname()+'.obj',new OBJExporter().parse(target),'text/plain');
+    else{const d=new STLExporter().parse(target,{binary:true});await save(fname()+'.stl',new Blob([d],{type:'model/stl'}))}}
+  finally{if(sel)gizmo.attach(sel)}
+};
+$('shot').onclick=()=>{gizmo.detach();renderer.render(scene,cam);renderer.domElement.toBlob(b=>{save(fname()+'.png',b);if(sel)gizmo.attach(sel)})};
+function thumb(){gizmo.detach();renderer.render(scene,cam);const c=document.createElement('canvas');c.width=240;c.height=180;const s=renderer.domElement;
+  const r=Math.max(240/s.width,180/s.height);c.getContext('2d').drawImage(s,(240-s.width*r)/2,(180-s.height*r)/2,s.width*r,s.height*r);if(sel)gizmo.attach(sel);return c.toDataURL('image/jpeg',.7)}
+function libGet(){try{return JSON.parse(localStorage.getItem('kiln.lib')||'[]')}catch(e){return[]}}
+function libSet(l){try{localStorage.setItem('kiln.lib',JSON.stringify(l));return true}catch(e){return false}}
+function renderLib(){const l=libGet(),box=$('lib');box.innerHTML='';$('libEmpty').classList.toggle('hide',l.length>0);
+  l.forEach((it,i)=>{const f=document.createElement('figure');const im=document.createElement('img');im.src=it.t;im.alt='';const cap=document.createElement('figcaption');cap.textContent=it.n;
+    const x=document.createElement('button');x.className='x';x.textContent='Remove';x.onclick=ev=>{ev.stopPropagation();const L=libGet();L.splice(i,1);libSet(L);renderLib()};
+    f.onclick=()=>{restore(it.j);commit();frame()};f.append(im,cap,x);box.append(f)})}
+$('save').onclick=()=>{if(!root.children.length)return;const l=libGet();l.unshift({n:(sel||root.children[0]).name+(root.children.length>1?' scene':''),t:thumb(),j:root.toJSON(),d:Date.now()});
+  if(libSet(l.slice(0,24))){renderLib();$('save').textContent='Saved';setTimeout(()=>$('save').textContent='Save to library',1500)}else alertMsg('Too large to save in this browser. Export it instead.')};
+renderLib();
+
+// ---------- start with a test piece ----------
+addObj(buildParts(localGen('cabin pine')),{select:false});hist=[hist[hist.length-1]];hi=0;updUndo();
+cam.position.set(4.5,3.4,6.5);orbit.target.set(0,1,0);
+}
+</script>
+</body>
+</html>
