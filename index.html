@@ -629,7 +629,7 @@ const tripoPrice=o=>TQ[o.tex]+(o.geo==='detailed'?.15:0);
 const tripoBody=o=>({geometry_quality:o.geo,face_limit:Math.min(+o.faces,o.geo==='detailed'?5e6:2e6),texture:o.tex!=='none',pbr:o.tex!=='none',...(o.tex!=='none'?{texture_quality:o.tex}:{})});
 const freeOpts=[{k:'oct',l:'Detail',t:'select',c:[['256','Standard (about 400k faces, fastest)'],['384','High (more detail, slower)'],['512','Ultra (may hit the free time limit)']],def:'256'},
   {k:'paint',l:'Colour',t:'select',c:[['yes','Paint with the picture’s colours'],['no','Plain clay (shape only)']],def:'yes'}];
-const ownOpts=[{k:'tex',l:'Output',t:'select',c:[['tex','Textured (needs texture install in the notebook)'],['shape','Shape only, painted from the picture']],def:'tex'},{k:'oct',l:'Detail',t:'select',c:[['256','Standard'],['384','High'],['512','Ultra']],def:'256'}];
+const ownOpts=[{k:'tex',l:'Output',t:'select',c:[['tex','Textured by AI (slower)'],['shape','Shape only, colours painted from the picture (fast)']],def:'tex'},{k:'oct',l:'Detail',t:'select',c:[['256','Standard'],['384','High'],['512','Ultra']],def:'256'}];
 const CM=[
  {id:'own:img',prov:'own',n:'Your own free GPU (Colab/Kaggle)',k:'image',d:'Unlimited and textured. Run the Kiln 3D notebook on a free Colab or Kaggle GPU and paste its link under AI Keys.',o:ownOpts,price:()=>0},
  {id:'own:txt',prov:'own',n:'Your own free GPU (Colab/Kaggle)',k:'text',d:'FLUX draws your idea, then your own GPU builds it with textures. Needs the notebook link under AI Keys.',o:ownOpts,price:()=>0},
@@ -715,13 +715,18 @@ async function generate(kind,eng,promptText){
     if(!cut){cut=await bestCut(src,s=>say('Cutting out the subject: '+s));refreshPic();showCloud()}
     if(kind==='text')$('pfit').click();
     n++;const blob=await new Promise(r=>work.toBlob(r,'image/png'));
-    const own=eng.prov==='own',texd=own&&o.tex==='tex';let d;
-    if(own)d=await hfRun($('gpuUrl').value.trim(),texd?'/generation_all':'/shape_generation',{caption:null,image:handle_file(blob),steps:10,guidance_scale:5,seed:1234,octree_resolution:+o.oct,check_box_rembg:true,num_chunks:20000,randomize_seed:true},s=>say('Sending clean cutout to your GPU: '+s));
+    const own=eng.prov==='own';let texd=false,d,ob;
+    if(own){const base=$('gpuUrl').value.trim().replace(/\/+$/,'');say('Sending clean cutout to your GPU'+(o.tex==='tex'?' (shape, then textures, about 1 to 3 minutes)':''));
+      const fd=new FormData();fd.append('image',blob,'cutout.png');fd.append('texture',o.tex==='tex'?'1':'0');fd.append('octree',o.oct);fd.append('seed',String(Math.floor(Math.random()*1e6)));
+      let r;try{r=await fetch(base+'/generate',{method:'POST',body:fd})}catch(e){throw new Error('Could not reach your GPU server. Check the notebook is still running and the link is current.')}
+      if(!r.ok){let m='';try{m=(await r.json()).detail}catch(e){}throw new Error('Your GPU server returned an error'+(m?': '+m:'.'))}
+      texd=r.headers.get('X-Kiln-Textured')==='true';const faces=+r.headers.get('X-Kiln-Faces')||0;d=[null,null,{number_of_faces:faces}];
+      n++;ob=await loadGlb(await r.arrayBuffer(),name)}
     else d=await hfRun('tencent/Hunyuan3D-2.1','/shape_generation',{image:handle_file(blob),steps:30,guidance_scale:5,seed:1234,octree_resolution:+o.oct,check_box_rembg:true,num_chunks:8000,randomize_seed:true},s=>say('Sending clean cutout to Hunyuan3D 2.1 on a free GPU: '+s));
-    const url=fileUrl(texd?d[1]:d[0])||fileUrl(d[0]);if(!url)throw new Error('No model came back.');
-    n++;const ob=await loadGlb(await download(url,say),name);
+    if(!own){const url=fileUrl(d[0]);if(!url)throw new Error('No model came back.');
+      n++;ob=await loadGlb(await download(url,say),name)}
     if(!texd&&(own||o.paint==='yes')){say('Painting colours from the picture');await sleep(20);paintFromPicture(ob,work)}
-    hideCloud();addObj(ob);const st=d.find(x=>x&&typeof x==='object'&&x.number_of_faces),f=st&&st.number_of_faces;say('Done · free'+(f?' · '+f.toLocaleString()+' faces':''));setTitle(name,own?'Generated free on your own GPU':'Generated free with Hunyuan3D 2.1'+(o.paint==='yes'?' · colours painted from the picture':''));
+    hideCloud();addObj(ob);const st=d.find(x=>x&&typeof x==='object'&&x.number_of_faces>0),f=st&&st.number_of_faces;say('Done · free'+(f?' · '+f.toLocaleString()+' faces':''));setTitle(name,own?'Generated free on your own GPU':'Generated free with Hunyuan3D 2.1'+(o.paint==='yes'?' · colours painted from the picture':''));
   }catch(e){stage(n,N,paid?(e.message||'Generation failed.'):freeErr(e));if(!paid&&/quota|exceeded|ZeroGPU/i.test(String(e&&e.message||e)))$('keys').showModal();setTitle(null,'Generation stopped. See the message in the panel.')}
   finally{endGen()}
 }
