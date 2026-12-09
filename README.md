@@ -156,14 +156,18 @@ Inspired by how pro 3D AI tools present models:
 
 ## Unlimited free generation on your own GPU
 
-Google Colab and Kaggle give free GPU time. The notebook in [`notebooks/kiln3d_gpu_server.ipynb`](notebooks/kiln3d_gpu_server.ipynb) runs Tencent's open-source Hunyuan3D 2 (mini turbo, with optional textures) and shares it through a free Cloudflare link.
+Google Colab gives a free T4 GPU. The notebook [`notebooks/kiln3d_gpu_server.ipynb`](notebooks/kiln3d_gpu_server.ipynb) runs Tencent's open-source Hunyuan3D 2 mini turbo through a small server ([`kiln_server.py`](notebooks/kiln_server.py)) and opens a free public link.
 
-1. Open the notebook in [Colab](https://colab.research.google.com/github/raj-anand-14/klin-3d/blob/main/notebooks/kiln3d_gpu_server.ipynb) and pick a **T4 GPU** runtime, or import it into Kaggle with GPU and Internet on.
-2. **Run all**. The first run takes about 10 to 20 minutes to install.
-3. Copy the `https://….trycloudflare.com` link it prints into **AI Keys → Your own free GPU server**.
-4. In the engine list, pick **Your own free GPU (Colab/Kaggle)**.
+1. Open the notebook in [Colab](https://colab.research.google.com/github/raj-anand-14/klin-3d/blob/main/notebooks/kiln3d_gpu_server.ipynb). It already asks for a **T4 GPU**.
+2. **Runtime → Run all**, and choose **Run anyway** when Colab says the notebook isn't from Google.
+3. The first run takes about 10 minutes (installs and model downloads). Later runs on the same session take about 2 minutes.
+4. Copy the `https://…` link it prints into **AI Keys → Your own free GPU server**, then pick the engine **Your own free GPU (Colab/Kaggle)**.
 
-The link changes each time you start the notebook. Free Colab sessions end after a few hours or when idle, so just run it again.
+Tested on a free Colab T4 in December 2026: the GPU builds the shape in about 7 seconds, and a whole run from the site takes about a minute, mostly uploading and downloading. The server removes the background itself.
+
+- **Colours:** free Colab has 12 GB of RAM, which is too little for Hunyuan3D's texture model, so Colab returns shapes and Kiln paints the colours from your picture. Kaggle's free T4 has 30 GB of RAM; there you can try `TEXTURES = True` (untested).
+- **Link:** the notebook tries a Cloudflare quick tunnel first and falls back to localhost.run. Both are free; Cloudflare sometimes refuses busy Colab machines for a while, and localhost.run's free tier is slower.
+- **Sessions:** the link changes each time you start the notebook, and a free Colab session ends after a few hours or when idle. Just run it again.
 
 ## Optional paid models (fal.ai)
 
