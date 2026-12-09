@@ -37,18 +37,22 @@ mindmap
         Style and detail level
         Refine in words
       From a picture
+        Crop and auto-fit
+        Remove background with AI
+        AI 3D model that recognises the object
         Relief
         Pixel extrude
-        Remove light background
       Shapes
         Box, sphere, cylinder
         Cone, torus, capsule
         Wedge, dome, gem, slab
       Cloud AI
-        Rodin 2.5 Fast
-        Hunyuan3D 3
+        Tripo H3.5 up to 5M faces
+        Hunyuan 3D 3.6
         TRELLIS 2
         Tripo 2.5
+        Hunyuan3D 3
+        Rodin 2.5 Fast
     Edit
       Move, rotate, scale gizmos
       Colour, metalness, roughness
@@ -76,15 +80,16 @@ Every model, however you make it, ends up as an ordinary three.js object in one 
 flowchart LR
     A[Your idea] --> B{How do you<br/>want to start?}
     B -->|Words| C[Describe]
-    B -->|Picture| D[Image to 3D]
+    B -->|Picture| P[Prepare picture:<br/>crop, auto-fit,<br/>remove background]
     B -->|By hand| E[Shapes]
-    B -->|Best quality| F[Cloud AI]
+    B -->|Words, best quality| F[Cloud AI]
     C --> C1[Match words to the<br/>shape library]
-    D --> D1[Read pixels on a canvas]
-    D1 --> D2[Brightness becomes height<br/>or outline becomes blocks]
-    F --> F1[fal.ai builds a<br/>textured GLB mesh]
+    P --> D{Method}
+    D -->|AI 3D model| F
+    D -->|Free| D1[Brightness becomes height<br/>or outline becomes blocks]
+    F --> F1[AI recognises the object<br/>and builds a textured<br/>GLB mesh, all sides]
     C1 --> S[(Scene)]
-    D2 --> S
+    D1 --> S
     E --> S
     F1 --> S
     S --> G[Edit: gizmos,<br/>colour, materials]
@@ -98,7 +103,9 @@ flowchart LR
 | Step | What happens |
 |---|---|
 | Describe | Your words are matched to parts in the built-in library (house, tree, robot, car, chair, snowman, rocket, mushroom, table, mug and synonyms such as *cabin*, *pine* or *truck*). Each part is a simple solid with a size, position, rotation and colour, so models stay light and easy to edit. |
-| Image to 3D | The picture is drawn onto a hidden canvas at the chosen resolution. **Relief** turns each pixel's brightness into height on a grid mesh and keeps the picture's colours. **Pixel extrude** turns each solid pixel into a coloured block, which makes a voxel-style figure. Light backgrounds can be dropped automatically. |
+| Picture prep | **Crop** by dragging a box. **Auto-fit** trims empty space around the object. **Remove background** uses the BiRefNet AI model on fal.ai when you've added a key, which costs almost nothing. Without a key it uses a quick local fill that clears plain backgrounds connected to the edges. **Reset** returns to the original. |
+| AI 3D model | Your prepared picture goes to an image-to-3D model such as Tripo H3.5. These models are trained on millions of 3D objects, so they recognise what the object is and build the sides the photo doesn't show, with full textures. This is how Tripo and Meshy work too. |
+| Image to 3D (free) | The picture is drawn onto a hidden canvas at the chosen resolution. **Relief** turns each pixel's brightness into height on a grid mesh and keeps the picture's colours. **Pixel extrude** turns each solid pixel into a coloured block, which makes a voxel-style figure. Light backgrounds can be dropped automatically. |
 | Shapes | Every shape starts at 1×1×1, and the Scale gizmo sets its size. |
 | Cloud AI | The page sends your prompt or picture to fal.ai's queue, polls until the job finishes, downloads the GLB, scales it to about two units and drops it on the floor. |
 | History | After every change the whole scene is saved as three.js JSON. That gives up to 30 undo steps and powers the library. |
@@ -130,9 +137,9 @@ sequenceDiagram
 |---|---|
 | ![Robot and car built from the shape library](docs/images/text-to-3d.png) | ![Robot selected with rotate gizmo and inspector](docs/images/editor.png) |
 
-| Example input picture | Image to 3D: Relief | Image to 3D: Pixel extrude |
-|---|---|---|
-| ![Flower drawing used as input](docs/images/example-input.png) | ![Flower turned into a coloured relief](docs/images/image-relief.png) | ![Flower turned into voxel blocks](docs/images/image-extrude.png) |
+| Example input picture | Background removed, auto-fit, cropping | Image to 3D: Relief | Image to 3D: Pixel extrude |
+|---|---|---|---|
+| ![Flower on a grey background used as input](docs/images/example-input.png) | ![Picture prep with crop box](docs/images/picture-prep.png) | ![Flower turned into a coloured relief](docs/images/image-relief.png) | ![Flower turned into voxel blocks](docs/images/image-extrude.png) |
 
 | Cloud AI models and prices | Night lighting in dark mode | On a phone |
 |---|---|---|
@@ -144,7 +151,13 @@ sequenceDiagram
 Type what you want, such as *"a cosy cabin with a pine tree"*, pick a style and detail level, then press **Generate**. Try the idea chips under the button for a quick start. On the public site this uses the built-in shape library, so it works offline and is free. When the page runs inside Claude, Describe can build almost anything from solids, and **Refine selected** lets you change a model in words ("make the roof blue, add a porch").
 
 ### 2. Image to 3D
-Drop a picture onto the Image tab.
+Drop a picture onto the Image tab, then prepare it:
+1. **Crop**: drag a box around the object and press Apply.
+2. **Remove background**: AI cut-out (BiRefNet) with your fal.ai key, or a quick local cut-out without one.
+3. **Auto-fit**: trims the empty space so the object fills the frame.
+
+Then choose a method:
+- **AI 3D model** (recommended): sends the picture to the model chosen in the Cloud AI tab (Tripo H3.5 by default). The AI recognises the object and builds a complete, textured 3D model, up to 5 million faces.
 - **Relief**: brightness becomes height. Good for logos, coins, maps and lithophanes.
 - **Pixel extrude**: the picture's outline becomes coloured blocks. Good for pixel art, icons and stickers.
 - **Depth**, **Resolution**, **Invert** and **Drop light background** let you fine-tune the result.
@@ -170,12 +183,19 @@ Realistic, textured meshes from current 3D AI models. See below.
 
 Cloud models are billed per generation by [fal.ai](https://fal.ai/) to **your own account**:
 
-| Model | Input | Price per model* | Good for |
-|---|---|---|---|
-| Rodin 2.5 Fast | Text | $0.10 | Quick drafts |
-| Hunyuan3D 3 | Text | $0.375 | Detailed textured meshes |
-| TRELLIS 2 | Picture | $0.30 | High-fidelity mesh from a photo |
-| Tripo 2.5 | Picture | $0.30 | Clean, game-ready meshes |
+| Model | Input | Price per model* | Max detail | Good for |
+|---|---|---|---|---|
+| **Tripo H3.5** | Picture or text | $0.30–$0.75 | **5 million faces**, 8K PBR textures | The most detailed results |
+| Hunyuan 3D 3.6 | Picture | $1.40 textured, $0.60 shape only | 2 million faces, 4K/8K textures | Clean topology, strong textures |
+| TRELLIS 2 | Picture | $0.30 | — | Fast, faithful mesh from a photo |
+| Tripo 2.5 | Picture | $0.30 | — | Game-ready meshes |
+| Hunyuan3D 3 | Text | $0.375 | — | Detailed textured meshes |
+| Rodin 2.5 Fast | Text | $0.10 | — | Quick drafts |
+| BiRefNet (background removal) | Picture | ≈ $0 | — | Cut-outs before 3D |
+
+**Tripo H3.5 settings and price:** texture None $0.30, Standard $0.40, Detailed $0.50, Extreme 8K $0.60. **Detailed geometry** adds $0.15 and raises the face limit from 2M to 5M. The Detail slider sets the face count from 10k to 5M. Defaults: Detailed geometry, Detailed texture, 1M faces = **$0.65**.
+
+> Meshes with millions of faces can be 100 MB+ to download and heavy to orbit in the browser. Start around 500k–1M faces and go higher only when you need it, for example for 3D printing.
 
 *Prices from fal.ai's model pages in December 2026. Check the model page before heavy use.
 
