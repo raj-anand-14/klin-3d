@@ -592,6 +592,8 @@ function freeErr(e){const t=String(e&&e.message||e);if(/quota|exceeded|GPU durat
 async function canvasFromUrl(u){const r=await fetch(u);if(!r.ok)throw new Error('Could not download the result.');return canvasFrom(await createImageBitmap(await r.blob()))}
 const hasAlpha=c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=3;i<d.length;i+=4*97)if(d[i]<20)return true;return false};
 let SEG=null;
+// If the tab crashed during an in-browser cut-out last time, don't try it again on this device.
+try{if(localStorage.getItem('kiln.cutting')){localStorage.setItem('kiln.cutcrash','1');localStorage.removeItem('kiln.cutting')}}catch(e){}
 async function localCut(base,onS){onS&&onS(SEG?'running in your browser':'loading the cut-out model in your browser (about 45 MB, first time only)');
   if(!SEG){const TJ=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');SEG=await TJ.pipeline('background-removal','briaai/RMBG-1.4',{dtype:'q8'})}
   onS&&onS('running in your browser');const u=URL.createObjectURL(await new Promise(r=>canvasFrom(base,1024).toBlob(r,'image/png')));
@@ -599,7 +601,8 @@ async function localCut(base,onS){onS&&onS(SEG?'running in your browser':'loadin
   finally{URL.revokeObjectURL(u)}}
 async function freeCut(base,onS){const {handle_file}=await gradio();const blob=await new Promise(r=>canvasFrom(base).toBlob(r,'image/png'));
   const d=await hfRun('not-lain/background-removal','/png',{f:handle_file(blob)},onS);const u=fileUrl(d[0]);if(!u)throw new Error('No cut-out came back.');return canvasFromUrl(u)}
-async function bestCut(base,onS){try{return await localCut(base,onS)}catch(e){console.warn('local cut-out failed',e)}try{return await freeCut(base,onS)}catch(e){}return quickBg(base)}
+async function bestCut(base,onS){let crashed=false;try{crashed=!!localStorage.getItem('kiln.cutcrash')}catch(e){}
+  if(!crashed){try{localStorage.setItem('kiln.cutting','1')}catch(e){}try{return await localCut(base,onS)}catch(e){console.warn('local cut-out failed',e)}finally{try{localStorage.removeItem('kiln.cutting')}catch(e){}}}try{return await freeCut(base,onS)}catch(e){}return quickBg(base)}
 $('pbg').onclick=async()=>{if(!src)return;$('pbg').disabled=true;stage(1,2,'Removing background…');
   try{cut=await bestCut(src,s=>stage(1,2,'Removing background: '+s));refreshPic('BG removed · Click Generate 3D model when ready');stage(2,2,'Background removed, free, in your browser.')}finally{$('pbg').disabled=false}};
 async function download(url,say){const rsp=await fetch(url);if(!rsp.ok)throw new Error('Could not download the model.');const total=+rsp.headers.get('content-length')||0,rd=rsp.body.getReader(),parts=[];let got=0;
@@ -712,7 +715,7 @@ async function generate(kind,eng,promptText){
     if(kind==='text'){n=1;const d=await hfRun('black-forest-labs/FLUX.1-schnell','/infer',{prompt:promptText+', a single object, whole object in view, centered, plain white background, soft studio lighting, product photo',seed:0,randomize_seed:true,width:1024,height:1024,num_inference_steps:4},s=>say('Drawing your idea with FLUX: '+s));
       src=await canvasFromUrl(fileUrl(d[0]));cut=null;rot=0;flip=false;setCrop(0,100,0,100);refreshPic();}
     n=kind==='text'?2:1;
-    if(!cut){cut=await bestCut(src,s=>say('Cutting out the subject: '+s));refreshPic();showCloud()}
+    if(!cut&&eng.prov!=='own'){cut=await bestCut(src,s=>say('Cutting out the subject: '+s));refreshPic()}showCloud();
     if(kind==='text')$('pfit').click();
     n++;const blob=await new Promise(r=>work.toBlob(r,'image/png'));
     const own=eng.prov==='own';let texd=false,d,ob;
